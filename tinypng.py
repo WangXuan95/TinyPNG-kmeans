@@ -3,8 +3,6 @@
 
 import os
 import sys
-import warnings
-import numpy as np
 from PIL import Image
 
 
@@ -15,25 +13,17 @@ OPTIPNG_EXECUTABLE_FILE_NAME_WINDOWS = 'optipng.exe'
     
 
 def inputImageAsRGBandSaveAsPPM (src_fname, dst_fname) :
-    img = Image.open(src_fname)
-    with warnings.catch_warnings():
-        warnings.filterwarnings('ignore')
-        if img.mode in ['RGBA'] :
-            arr_rgba = np.asarray(img)
-            arr_rgb   = arr_rgba[:, :, :3].astype(np.float32)
-            arr_alpha = arr_rgba[:, :,  3].astype(np.float32) / 255.0
-            arr_rgb[:, :, 0] *= arr_alpha
-            arr_rgb[:, :, 1] *= arr_alpha
-            arr_rgb[:, :, 2] *= arr_alpha
-            arr_rgb[:, :, 0] += (1.0 - arr_alpha) * 255.0
-            arr_rgb[:, :, 1] += (1.0 - arr_alpha) * 255.0
-            arr_rgb[:, :, 2] += (1.0 - arr_alpha) * 255.0
-            arr_rgb = arr_rgb.clip(0.0, 255.9).astype(np.uint8)
-        else :
-            img_rgb = img.convert('RGB')
-            arr_rgb = np.asarray(img_rgb)
-    img.close()
-    Image.fromarray(arr_rgb).save(dst_fname)
+    with Image.open(src_fname) as img:
+        alpha = None
+        if 'A' in img.getbands() or 'transparency' in img.info:
+            img = img.convert('RGBA')
+            channel = img.getchannel('A')
+            if channel.getextrema()[0] < 255:
+                alpha = channel
+        # ImCvt only quantizes RGB. Compositing against white here would
+        # leave light fringes when the original alpha is restored.
+        img.convert('RGB').save(dst_fname)
+        return alpha
 
 
 if __name__ == '__main__':
@@ -91,15 +81,23 @@ if __name__ == '__main__':
         dst_fname = os.path.join(dst_dir, (fname_prefix+'.png'))
         
         try :
-            inputImageAsRGBandSaveAsPPM(src_fname, tmp_fname)
+            alpha = inputImageAsRGBandSaveAsPPM(src_fname, tmp_fname)
         except :
             print('%s skip' % fname)
             continue
         
         command = f'{imcvt_path} -{quant} -f {tmp_fname} -o {dst_fname}'
         print(command)
-        os.system(command)
+        status = os.system(command)
         os.remove(tmp_fname)
+        if status != 0:
+            continue
+
+        if alpha is not None:
+            with Image.open(dst_fname) as quantized:
+                result = quantized.convert('RGB')
+            result.putalpha(alpha)
+            result.save(dst_fname)
         
         command = f'{optipng_path} -o5 {dst_fname}'
         print(command)

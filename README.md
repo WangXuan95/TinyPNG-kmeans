@@ -21,7 +21,7 @@
 
 与 [tinypng.com](https://tinypng.com/) 类似，本代码将色彩数=16777216 的24位真彩色像素量化为色彩数≤256的调色板像素，并使用 PNG 标准规定的调色板(palette) 模式 (color_type=3) 来存储量化后的图像，从而达到大于 3 倍的压缩比。
 
-考虑到 PNG 的 color_type=3 模式只支持 RGB 调色板，本代码只能支持 RGB 图像压缩，对于 RGBA 图像，会先将它转化为 RGB 图像（alpha通道会丢失）。
+遇到带透明度的 PNG 时，程序先保留逐像素的 alpha 通道，再对 RGB 进行量化。量化完成后会恢复原来的透明度，再交给 OptiPNG 优化。完全不透明的图像保持原来的调色板流程。透明图像的颜色和透明度组合较多时，输出可能仍为 RGBA 格式，文件也可能更大。
 
 本代码调用 [ImCvt](https://github.com/WangXuan95/ImCvt) v0.6 来将图像转化为色域量化模式的 PNG ，它使用 K-Means 聚类算法进行量化。
 
